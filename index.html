@@ -1,0 +1,1980 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kirllion Score Tracker — Live Shared Leaderboard</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace']
+          },
+          colors: {
+            abyss: {
+              950: '#050914',
+              900: '#0a1124',
+              850: '#0e1730',
+              800: '#131f3d',
+              700: '#1c2d54'
+            },
+            biolum: {
+              400: '#38e8ff',
+              500: '#06b6d4',
+              600: '#0891b2'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+    html, body { font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif; }
+    .dark body {
+      background:
+        radial-gradient(ellipse 80% 50% at 15% 0%, rgba(6, 182, 212, 0.14), transparent 55%),
+        radial-gradient(ellipse 70% 45% at 85% 5%, rgba(99, 102, 241, 0.13), transparent 55%),
+        #050914;
+      background-attachment: fixed;
+    }
+    body {
+      background:
+        radial-gradient(ellipse 80% 50% at 15% 0%, rgba(6, 182, 212, 0.12), transparent 55%),
+        radial-gradient(ellipse 70% 45% at 85% 5%, rgba(99, 102, 241, 0.08), transparent 55%),
+        #f1f5f9;
+      background-attachment: fixed;
+    }
+    .glass {
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+    .dark .card {
+      background: rgba(14, 23, 48, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+    }
+    .card {
+      background: rgba(255, 255, 255, 0.9);
+      border: 1px solid rgba(15, 23, 42, 0.09);
+    }
+    .star-btn { transition: transform 0.12s ease, color 0.12s ease; }
+    .star-btn:hover { transform: scale(1.18); }
+    @keyframes slideUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .anim-in { animation: slideUp 0.22s ease-out both; }
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+    .live-dot { animation: pulseDot 2s infinite ease-in-out; }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(100,116,139,0.35); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(100,116,139,0.55); }
+  </style>
+</head>
+<body class="min-h-screen text-slate-900 dark:text-slate-100 transition-colors duration-200">
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-[100] flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Record Celebration Banner -->
+  <div id="record-banner" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-[90] px-5 py-3 rounded-2xl shadow-2xl bg-gradient-to-r from-cyan-500 via-indigo-500 to-amber-400 text-slate-950 font-bold text-sm sm:text-base flex items-center gap-2.5 anim-in">
+    <span class="text-xl">👑</span>
+    <span id="record-banner-text">New Room Record!</span>
+  </div>
+
+  <!-- Top Navigation Header -->
+  <header class="sticky top-0 z-40 glass bg-white/80 dark:bg-abyss-950/80 border-b border-slate-200/80 dark:border-slate-800/80">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2">
+      <!-- Brand + Room Pill -->
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-400 to-indigo-600 flex items-center justify-center shadow-lg shadow-cyan-500/20 shrink-0 text-lg">
+          🐙
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-extrabold tracking-tight truncate">Kirllion</h1>
+            <button id="btn-room-modal" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-200/80 dark:bg-slate-800 hover:bg-slate-300/80 dark:hover:bg-slate-700 transition cursor-pointer shrink-0">
+              <span id="sync-dot" class="w-1.5 h-1.5 rounded-full bg-amber-400 live-dot"></span>
+              <span id="header-room-code" class="font-mono">CREW26</span>
+            </button>
+          </div>
+          <p id="header-sync-label" class="text-[11px] text-slate-500 dark:text-slate-400 truncate hidden sm:block">Demo Mode · Click Backend to sync live</p>
+        </div>
+      </div>
+
+      <!-- Actions -->
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <button id="btn-backend" class="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+          <i data-lucide="database" class="w-3.5 h-3.5 text-cyan-500"></i>
+          <span>Backend</span>
+        </button>
+        <button id="btn-share-summary" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition" title="Share Snapshot">
+          <i data-lucide="share-2" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">Share</span>
+        </button>
+        <button id="btn-profile" class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition text-xs font-medium">
+          <span id="header-avatar" class="text-sm leading-none">🐙</span>
+          <span id="header-player-name" class="hidden sm:inline max-w-[90px] truncate">Join</span>
+        </button>
+        <button id="btn-theme" class="p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition" title="Toggle Light/Dark">
+          <i data-lucide="sun" class="w-4 h-4 hidden dark:block text-amber-300"></i>
+          <i data-lucide="moon" class="w-4 h-4 block dark:hidden text-indigo-600"></i>
+        </button>
+        <button id="btn-log-score" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-cyan-500 to-indigo-500 hover:from-cyan-400 hover:to-indigo-400 text-white font-semibold text-xs sm:text-sm shadow-lg shadow-cyan-500/20 transition active:scale-95">
+          <i data-lucide="plus" class="w-4 h-4"></i>
+          <span>Log Score</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-7xl mx-auto px-3 sm:px-6 py-5 space-y-5">
+
+    <!-- Backend Status Strip (Visible in Demo Mode) -->
+    <div id="demo-banner" class="card rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-l-4 border-l-amber-400">
+      <div class="flex items-start sm:items-center gap-2.5 text-xs sm:text-sm">
+        <i data-lucide="sparkles" class="w-4 h-4 text-amber-400 shrink-0 mt-0.5 sm:mt-0"></i>
+        <div>
+          <span class="font-semibold">Live Preview (Sample Room)</span>
+          <span class="text-slate-600 dark:text-slate-400"> — Every feature works right now in-memory. Connect your free Supabase project for real-time sync across all friends' devices.</span>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="btn-open-setup-banner" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-400/20 text-amber-700 dark:text-amber-300 hover:bg-amber-400/30 transition">
+          Connect Supabase
+        </button>
+        <button id="btn-copy-invite" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+          Copy Room Link
+        </button>
+      </div>
+    </div>
+
+    <!-- KPI Summary Row -->
+    <section id="kpi-row" class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4"></section>
+
+    <!-- Primary Navigation Tabs & Formula Control -->
+    <section class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      <div class="inline-flex p-1 rounded-xl bg-slate-200/70 dark:bg-abyss-850 border border-slate-300/60 dark:border-slate-800 overflow-x-auto max-w-full">
+        <button data-tab="leaderboard" class="nav-tab px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition whitespace-nowrap flex items-center gap-1.5">
+          <i data-lucide="trophy" class="w-3.5 h-3.5"></i>Leaderboard
+        </button>
+        <button data-tab="feed" class="nav-tab px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition whitespace-nowrap flex items-center gap-1.5">
+          <i data-lucide="list" class="w-3.5 h-3.5"></i>Score Feed
+        </button>
+        <button data-tab="analytics" class="nav-tab px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition whitespace-nowrap flex items-center gap-1.5">
+          <i data-lucide="bar-chart-3" class="w-3.5 h-3.5"></i>Analytics &amp; H2H
+        </button>
+        <button data-tab="activity" class="nav-tab px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition whitespace-nowrap flex items-center gap-1.5">
+          <i data-lucide="activity" class="w-3.5 h-3.5"></i>Activity
+        </button>
+      </div>
+
+      <!-- Scoring Formula Toggle -->
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <span class="text-slate-500 dark:text-slate-400 font-medium flex items-center gap-1">
+          <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>Formula:
+        </span>
+        <select id="formula-select" class="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-abyss-850 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-cyan-500">
+          <option value="tier">Tier Multiplier (Easy 1.0× → Ext 2.1×)</option>
+          <option value="linear">Linear Stars (0.8 + 0.2 × ★)</option>
+          <option value="exponential">Exponential Stars (1.2^(★-1))</option>
+          <option value="raw">Raw Score (1.0× No Weight)</option>
+        </select>
+        <div class="flex items-center gap-1.5">
+          <button id="btn-export-csv" class="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition font-medium" title="Export CSV">CSV</button>
+          <button id="btn-export-json" class="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition font-medium" title="Export JSON">JSON</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB: LEADERBOARD -->
+    <section id="panel-leaderboard" class="space-y-4">
+      <div class="card rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <!-- Timeframe -->
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-[11px] uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400 mr-1">Period</span>
+          <div id="timeframe-pills" class="inline-flex flex-wrap gap-1">
+            <button data-tf="daily" class="tf-btn px-2.5 py-1 rounded-lg text-xs font-semibold transition">Daily</button>
+            <button data-tf="weekly" class="tf-btn px-2.5 py-1 rounded-lg text-xs font-semibold transition">Weekly</button>
+            <button data-tf="monthly" class="tf-btn px-2.5 py-1 rounded-lg text-xs font-semibold transition">Monthly</button>
+            <button data-tf="all" class="tf-btn px-2.5 py-1 rounded-lg text-xs font-semibold transition">All-Time</button>
+          </div>
+          <select id="week-start-select" class="ml-1 px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-abyss-900 text-[11px] font-medium focus:outline-none" title="Week starts on">
+            <option value="1">Wk: Mon</option>
+            <option value="0">Wk: Sun</option>
+            <option value="6">Wk: Sat</option>
+          </select>
+        </div>
+
+        <!-- View Mode -->
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-[11px] uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400 mr-1">Rank by</span>
+          <select id="rank-mode-select" class="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-abyss-900 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-cyan-500">
+            <option value="weighted">Difficulty-Weighted Best</option>
+            <option value="highest">Highest Single Run (Raw)</option>
+            <option value="total">Total Points (Sum)</option>
+            <option value="average">Average Score</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Leaderboard Table + Live Mini Activity Sidebar -->
+      <div class="grid grid-cols-1 xl:grid-cols-3 gap-4">
+        <div class="xl:col-span-2 card rounded-2xl overflow-hidden">
+          <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+            <div>
+              <h2 class="text-sm font-bold flex items-center gap-2">
+                <span>Standings</span>
+                <span id="standings-subtitle" class="text-xs font-normal text-slate-500 dark:text-slate-400"></span>
+              </h2>
+            </div>
+            <span id="formula-pill" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-cyan-500/15 text-cyan-700 dark:text-cyan-300"></span>
+          </div>
+          <div id="leaderboard-body" class="divide-y divide-slate-200/70 dark:divide-slate-800/70"></div>
+        </div>
+
+        <!-- Right Sidebar: Live Activity Pulse -->
+        <div class="card rounded-2xl p-4 flex flex-col">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-sm font-bold flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-emerald-400 live-dot"></span>
+              Live Activity
+            </h3>
+            <button data-goto-tab="activity" class="text-xs text-cyan-600 dark:text-cyan-400 hover:underline font-medium">View all</button>
+          </div>
+          <div id="mini-activity-list" class="space-y-2.5 flex-1"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB: SCORE FEED -->
+    <section id="panel-feed" class="hidden space-y-4">
+      <!-- Filter Bar -->
+      <div class="card rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
+        <div class="lg:col-span-2 relative">
+          <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+          <input id="feed-search" type="text" placeholder="Search player, mode, notes..." class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-abyss-900 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+        </div>
+        <select id="filter-player" class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-abyss-900 text-xs sm:text-sm focus:outline-none">
+          <option value="">All Friends</option>
+        </select>
+        <select id="filter-tier" class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-abyss-900 text-xs sm:text-sm focus:outline-none">
+          <option value="">All Difficulties</option>
+          <option value="Easy">Easy</option>
+          <option value="Medium">Medium</option>
+          <option value="Hard">Hard</option>
+          <option value="Extreme">Extreme</option>
+          <option value="Custom">Custom</option>
+        </select>
+        <select id="feed-sort" class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-abyss-900 text-xs sm:text-sm focus:outline-none">
+          <option value="newest">Newest First</option>
+          <option value="oldest">Oldest First</option>
+          <option value="raw_desc">Highest Raw Score</option>
+          <option value="weighted_desc">Highest Weighted Score</option>
+          <option value="diff_desc">Highest Difficulty</option>
+        </select>
+        <button id="btn-clear-filters" class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold transition">
+          Clear Filters
+        </button>
+        <div class="lg:col-span-6 flex flex-wrap items-center gap-2 pt-1 text-xs">
+          <span class="text-slate-500 dark:text-slate-400">Date range:</span>
+          <input id="filter-from" type="date" class="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-abyss-900 text-xs focus:outline-none" />
+          <span class="text-slate-400">to</span>
+          <input id="filter-to" type="date" class="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-abyss-900 text-xs focus:outline-none" />
+          <span id="feed-count-badge" class="ml-auto text-slate-500 dark:text-slate-400 font-medium"></span>
+        </div>
+      </div>
+
+      <!-- Score Entries List -->
+      <div class="card rounded-2xl overflow-hidden">
+        <div id="score-feed-list" class="divide-y divide-slate-200/70 dark:divide-slate-800/70"></div>
+      </div>
+    </section>
+
+    <!-- TAB: ANALYTICS & HEAD-TO-HEAD -->
+    <section id="panel-analytics" class="hidden space-y-4">
+      <!-- Charts Grid -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="card rounded-2xl p-4">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h3 class="text-sm font-bold">Score Trend Over Time</h3>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400">Weighted scores by date across the crew</p>
+            </div>
+          </div>
+          <div class="relative h-72 w-full">
+            <canvas id="trend-chart"></canvas>
+          </div>
+        </div>
+        <div class="card rounded-2xl p-4">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h3 class="text-sm font-bold">Score vs. Difficulty</h3>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400">Raw score plotted against difficulty star rating</p>
+            </div>
+          </div>
+          <div class="relative h-72 w-full">
+            <canvas id="scatter-chart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Head-to-Head Comparison -->
+      <div class="card rounded-2xl p-4 sm:p-5 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 class="text-sm sm:text-base font-bold">Head-to-Head Comparison</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Compare two friends side-by-side across PB, averages, streaks, and shared-day wins</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <select id="h2h-a" class="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-abyss-900 text-xs font-semibold"></select>
+            <span class="text-xs font-extrabold text-slate-400">VS</span>
+            <select id="h2h-b" class="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-abyss-900 text-xs font-semibold"></select>
+          </div>
+        </div>
+        <div id="h2h-content"></div>
+      </div>
+    </section>
+
+    <!-- TAB: FULL ACTIVITY LOG -->
+    <section id="panel-activity" class="hidden">
+      <div class="card rounded-2xl overflow-hidden">
+        <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <h2 class="text-sm font-bold flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 live-dot"></span>
+            Live Room Activity Log
+          </h2>
+          <span class="text-xs text-slate-500 dark:text-slate-400">Updates automatically</span>
+        </div>
+        <div id="full-activity-list" class="divide-y divide-slate-200/70 dark:divide-slate-800/70"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL: LOG / EDIT SCORE -->
+  <div id="modal-score" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-sm">
+    <div class="card rounded-2xl w-full max-w-lg max-h-[92vh] overflow-y-auto shadow-2xl anim-in">
+      <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between sticky top-0 bg-white/95 dark:bg-abyss-850/95 backdrop-blur">
+        <h2 id="score-modal-title" class="text-base font-extrabold">Log New Score</h2>
+        <button data-close="modal-score" class="p-1 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <form id="form-score" class="p-5 space-y-4">
+        <input type="hidden" id="edit-score-id" />
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold mb-1">Player</label>
+            <select id="input-player" required class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-abyss-900 text-sm focus:ring-2 focus:ring-cyan-500 focus:outline-none"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">Score (numeric)</label>
+            <input id="input-score" type="text" inputmode="numeric" required placeholder="e.g. 4,850" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-abyss-900 text-sm font-mono font-bold focus:ring-2 focus:ring-cyan-500 focus:outline-none" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold mb-1">Date &amp; Time</label>
+            <input id="input-datetime" type="datetime-local" required class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-abyss-900 text-xs sm:text-sm focus:ring-2 focus:ring-cyan-500 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">Mode / Variant Tag</label>
+            <input id="input-mode" list="mode-presets" value="Daily Dive" placeholder="Daily Dive" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-abyss-900 text-sm focus:ring-2 focus:ring-cyan-500 focus:outline-none" />
+            <datalist id="mode-presets">
+              <option value="Daily Dive"></option>
+              <option value="Unlimited"></option>
+              <option value="Themed Pack"></option>
+              <option value="Speedrun"></option>
+              <option value="Custom"></option>
+            </datalist>
+          </div>
+        </div>
+
+        <!-- Difficulty Stars + Tier -->
+        <div class="p-3.5 rounded-xl bg-slate-100/80 dark:bg-abyss-900/80 border border-slate-200 dark:border-slate-800 space-y-3">
+          <div class="flex items-center justify-between">
+            <label class="text-xs font-semibold">Difficulty Rating</label>
+            <div id="star-picker" class="flex items-center gap-1"></div>
+          </div>
+          <div class="flex flex-wrap gap-1.5" id="tier-picker">
+            <button type="button" data-tier="Easy" class="tier-btn px-2.5 py-1 rounded-lg text-xs font-semibold border transition">Easy (1.0×)</button>
+            <button type="button" data-tier="Medium" class="tier-btn px-2.5 py-1 rounded-lg text-xs font-semibold border transition">Medium (1.25×)</button>
+            <button type="button" data-tier="Hard" class="tier-btn px-2.5 py-1 rounded-lg text-xs font-semibold border transition">Hard (1.6×)</button>
+            <button type="button" data-tier="Extreme" class="tier-btn px-2.5 py-1 rounded-lg text-xs font-semibold border transition">Extreme (2.1×)</button>
+            <button type="button" data-tier="Custom" class="tier-btn px-2.5 py-1 rounded-lg text-xs font-semibold border transition">Custom</button>
+          </div>
+          <div id="custom-mult-wrap" class="hidden flex items-center gap-2">
+            <label class="text-xs text-slate-500 dark:text-slate-400">Custom Multiplier:</label>
+            <input id="input-custom-mult" type="number" step="0.05" min="0.1" max="10" value="1.5" class="w-24 px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-abyss-950 text-xs font-mono" />
+          </div>
+          <div class="flex items-center justify-between text-xs pt-1 border-t border-slate-200 dark:border-slate-800">
+            <span class="text-slate-500 dark:text-slate-400">Preview weighted score:</span>
+            <span id="weighted-preview" class="font-mono font-bold text-cyan-600 dark:text-cyan-400">0</span>
+          </div>
+        </div>
+
+        <!-- Optional Proof Upload -->
+        <div>
+          <label class="block text-xs font-semibold mb-1">Screenshot / Proof (optional)</label>
+          <div class="flex items-center gap-2">
+            <input id="input-proof" type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="block w-full text-xs text-slate-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-cyan-500/15 file:text-cyan-700 dark:file:text-cyan-300 hover:file:bg-cyan-500/25" />
+            <button type="button" id="btn-clear-proof" class="hidden text-xs text-rose-500 hover:underline shrink-0">Remove</button>
+          </div>
+          <img id="proof-preview" class="hidden mt-2 max-h-32 rounded-xl border border-slate-300 dark:border-slate-700 object-contain" alt="Proof preview" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold mb-1">Notes (optional)</label>
+          <textarea id="input-notes" rows="2" maxlength="500" placeholder="Rarest hit, clutch answer, trench depth..." class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-abyss-900 text-xs sm:text-sm focus:ring-2 focus:ring-cyan-500 focus:outline-none"></textarea>
+        </div>
+
+        <div id="edit-pin-wrap" class="hidden p-3 rounded-xl bg-amber-500/10 border border-amber-500/30">
+          <label class="block text-xs font-semibold text-amber-700 dark:text-amber-300 mb-1">4-Digit Friend PIN (required to edit this score)</label>
+          <input id="input-edit-pin" type="password" inputmode="numeric" maxlength="4" placeholder="••••" class="w-32 px-3 py-1.5 rounded-lg border border-amber-400/50 bg-white dark:bg-abyss-950 font-mono text-sm tracking-widest text-center focus:outline-none" />
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button type="button" data-close="modal-score" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition">Cancel</button>
+          <button type="submit" id="btn-submit-score" class="px-5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-gradient-to-r from-cyan-500 to-indigo-500 hover:from-cyan-400 hover:to-indigo-400 text-white shadow-lg transition">Save Score</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: PROFILE / ZERO-ACCOUNT ONBOARDING -->
+  <div id="modal-profile" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm">
+    <div class="card rounded-2xl w-full max-w-md shadow-2xl anim-in">
+      <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <h2 class="text-base font-extrabold">Your Player Profile</h2>
+        <button data-close="modal-profile" class="p-1 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <form id="form-profile" class="p-5 space-y-4">
+        <p class="text-xs text-slate-500 dark:text-slate-400">Zero accounts, no email, no signup. Pick your display name, avatar, and an optional 4-digit PIN so only you can edit or delete your scores.</p>
+        <div>
+          <label class="block text-xs font-semibold mb-1">Display Name</label>
+          <input id="prof-name" type="text" maxlength="32" required placeholder="e.g. Ariq" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-abyss-900 text-sm focus:ring-2 focus:ring-cyan-500 focus:outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1.5">Avatar</label>
+          <div id="avatar-picker" class="grid grid-cols-6 gap-2"></div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1">Accent Color</label>
+          <div id="color-picker" class="flex flex-wrap gap-2"></div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1">Optional 4-Digit PIN (guards your edits/deletes)</label>
+          <input id="prof-pin" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="Leave blank for none" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-abyss-900 text-sm font-mono tracking-widest focus:ring-2 focus:ring-cyan-500 focus:outline-none" />
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button type="button" data-close="modal-profile" class="px-4 py-2 rounded-xl text-xs font-semibold border border-slate-300 dark:border-slate-700">Close</button>
+          <button type="submit" class="px-5 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-cyan-500 to-indigo-500 text-white shadow-lg">Join / Switch</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ROOM CODE & INVITE LINK -->
+  <div id="modal-room" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm">
+    <div class="card rounded-2xl w-full max-w-md shadow-2xl anim-in">
+      <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <h2 class="text-base font-extrabold">Room Code &amp; Invite</h2>
+        <button data-close="modal-room" class="p-1 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div class="p-5 space-y-4">
+        <div>
+          <label class="block text-xs font-semibold mb-1">Active Room Code</label>
+          <div class="flex gap-2">
+            <input id="input-room-code" type="text" maxlength="12" class="flex-1 px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-abyss-900 font-mono font-bold uppercase text-sm focus:ring-2 focus:ring-cyan-500 focus:outline-none" />
+            <button id="btn-switch-room" class="px-4 py-2 rounded-xl text-xs font-bold bg-cyan-500 hover:bg-cyan-400 text-slate-950 transition">Switch</button>
+          </div>
+          <p class="text-[11px] text-slate-500 mt-1">4–12 letters/numbers. Anyone with this code shares the same live board.</p>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-100 dark:bg-abyss-900 border border-slate-200 dark:border-slate-800 space-y-2">
+          <div class="text-xs font-semibold">Shareable Invite Link</div>
+          <div class="flex items-center gap-2">
+            <input id="invite-link-input" readonly class="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-abyss-950 text-[11px] font-mono" />
+            <button id="btn-copy-invite-modal" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-500 hover:bg-indigo-400 text-white">Copy</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: DELETE CONFIRMATION (PIN-GUARDED) -->
+  <div id="modal-delete" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm">
+    <div class="card rounded-2xl w-full max-w-sm shadow-2xl anim-in">
+      <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <h2 class="text-base font-extrabold text-rose-500">Delete Score?</h2>
+        <button data-close="modal-delete" class="p-1 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <form id="form-delete" class="p-5 space-y-4">
+        <input type="hidden" id="delete-score-id" />
+        <p id="delete-desc" class="text-sm text-slate-600 dark:text-slate-300"></p>
+        <div id="delete-pin-wrap" class="hidden">
+          <label class="block text-xs font-semibold text-amber-600 dark:text-amber-300 mb-1">Enter 4-digit PIN to confirm</label>
+          <input id="delete-pin-input" type="password" inputmode="numeric" maxlength="4" placeholder="••••" class="w-full px-3 py-2 rounded-xl border border-amber-400/50 bg-white dark:bg-abyss-900 font-mono tracking-widest text-center focus:outline-none" />
+        </div>
+        <div class="flex justify-end gap-2">
+          <button type="button" data-close="modal-delete" class="px-4 py-2 rounded-xl text-xs font-semibold border border-slate-300 dark:border-slate-700">Cancel</button>
+          <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-rose-500 hover:bg-rose-400 text-white">Delete</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: SHAREABLE SNAPSHOT -->
+  <div id="modal-share" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm">
+    <div class="card rounded-2xl w-full max-w-lg shadow-2xl anim-in">
+      <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <h2 class="text-base font-extrabold">Shareable Group Chat Summary</h2>
+        <button data-close="modal-share" class="p-1 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div class="p-5 space-y-3">
+        <textarea id="share-text" readonly rows="10" class="w-full p-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-abyss-950 font-mono text-xs leading-relaxed focus:outline-none"></textarea>
+        <div class="flex items-center justify-end gap-2">
+          <button data-close="modal-share" class="px-4 py-2 rounded-xl text-xs font-semibold border border-slate-300 dark:border-slate-700">Close</button>
+          <button id="btn-copy-summary" class="px-4 py-2 rounded-xl text-xs font-bold bg-cyan-500 hover:bg-cyan-400 text-slate-950">Copy to Clipboard</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: PROOF LIGHTBOX -->
+  <div id="modal-proof" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-sm" data-close="modal-proof">
+    <div class="relative max-w-3xl w-full flex flex-col items-center gap-3">
+      <img id="lightbox-img" class="max-h-[80vh] max-w-full rounded-2xl shadow-2xl border border-slate-700 object-contain" alt="Score proof" />
+      <button data-close="modal-proof" class="px-4 py-1.5 rounded-full bg-slate-800 text-white text-xs font-semibold hover:bg-slate-700">Close</button>
+    </div>
+  </div>
+
+  <!-- MODAL: BACKEND SETUP (SUPABASE) -->
+  <div id="modal-backend" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/75 backdrop-blur-sm">
+    <div class="card rounded-2xl w-full max-w-2xl max-h-[92vh] overflow-y-auto shadow-2xl anim-in">
+      <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between sticky top-0 bg-white/95 dark:bg-abyss-850/95 backdrop-blur">
+        <h2 class="text-base font-extrabold flex items-center gap-2">
+          <i data-lucide="database" class="w-4 h-4 text-cyan-500"></i>
+          Supabase Real-Time Backend Setup
+        </h2>
+        <button data-close="modal-backend" class="p-1 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div class="p-5 space-y-5 text-xs sm:text-sm">
+        <form id="form-supabase" class="space-y-3 p-4 rounded-xl bg-slate-100 dark:bg-abyss-900 border border-slate-200 dark:border-slate-800">
+          <div class="font-bold text-sm">1. Connect Live Credentials</div>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Paste your Supabase Project URL and anon public key to switch from Demo Mode to live multi-device realtime sync.</p>
+          <div class="grid grid-cols-1 gap-2.5">
+            <input id="sb-url" type="url" placeholder="https://YOUR_PROJECT_REF.supabase.co" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-abyss-950 font-mono text-xs" />
+            <input id="sb-key" type="text" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6... (anon public key)" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-abyss-950 font-mono text-xs" />
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="submit" class="px-4 py-2 rounded-lg text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950">Connect Live Backend</button>
+            <button type="button" id="btn-disconnect-sb" class="px-3 py-2 rounded-lg text-xs font-semibold border border-slate-300 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-800">Use Demo Mode</button>
+          </div>
+        </form>
+
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="font-bold">2. Database Schema &amp; Security (`supabase/schema.sql`)</span>
+            <button id="btn-copy-sql" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 hover:bg-cyan-500/25">Copy SQL</button>
+          </div>
+          <pre id="sql-preview" class="p-3 rounded-xl bg-slate-950 text-cyan-200 font-mono text-[11px] overflow-x-auto max-h-48">-- Run the full supabase/schema.sql from the downloaded project zip
+-- in Supabase Dashboard -> SQL Editor -> New Query.
+-- Includes:
+--   • rooms, players, players_public view, scores, activity_log
+--   • Row Level Security (blocks direct UPDATE/DELETE on scores)
+--   • bcrypt-hashed 4-digit PIN RPCs: join_or_create_player,
+--     update_score_with_pin, delete_score_with_pin
+--   • Supabase Realtime enabled on all 4 tables
+--   • Storage bucket 'kirllion-proofs' (5 MB max images)</pre>
+        </div>
+
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="font-bold">3. Environment Variables (`.env.example`)</span>
+            <button id="btn-copy-env" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-500/25">Copy .env</button>
+          </div>
+          <pre id="env-preview" class="p-3 rounded-xl bg-slate-950 text-indigo-200 font-mono text-[11px] overflow-x-auto">VITE_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
+VITE_SUPABASE_ANON_KEY=YOUR_SUPABASE_ANON_KEY
+VITE_SUPABASE_BUCKET=kirllion-proofs
+VITE_DEFAULT_ROOM=CREW26</pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Runtime Supabase configuration (edit config.js to deploy live) -->
+  <script src="config.js"></script>
+  <!-- Optional runtime config for deployed static hosting -->
+  <script>
+    // Safe fallback when opened as a standalone file without config.js
+    window.KIRLLION_CONFIG = window.KIRLLION_CONFIG || {
+      SUPABASE_URL: "",
+      SUPABASE_ANON_KEY: "",
+      STORAGE_BUCKET: "kirllion-proofs",
+      DEFAULT_ROOM: "CREW26"
+    };
+  </script>
+
+  <script>
+    // =========================================================================
+    // CONSTANTS & HELPERS
+    // =========================================================================
+    const AVATARS = ['🐙','🦑','🦈','🐳','🦀','🐡','🪼','🐬','🐢','🦞','🐋','⚡'];
+    const COLORS = ['#22d3ee','#818cf8','#34d399','#fbbf24','#fb7185','#a78bfa','#38bdf8','#f97316'];
+    const TIER_MULT = { Easy: 1.0, Medium: 1.25, Hard: 1.6, Extreme: 2.1, Custom: 1.0 };
+    const TIER_BADGE = {
+      Easy: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/25',
+      Medium: 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/25',
+      Hard: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/25',
+      Extreme: 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/25',
+      Custom: 'bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/25'
+    };
+
+    const FORMULA_LABELS = {
+      tier: 'Tier Multiplier',
+      linear: 'Linear Stars',
+      exponential: 'Exponential Stars',
+      raw: 'Raw Score'
+    };
+
+    function lsGet(key, fallback = null) {
+      try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; } catch { return fallback; }
+    }
+    function lsSet(key, val) {
+      try { localStorage.setItem(key, JSON.stringify(val)); } catch {}
+    }
+    function esc(str) {
+      return String(str ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+    function fmtNum(n) {
+      const v = Number(n);
+      if (!Number.isFinite(v)) return '0';
+      return Math.round(v).toLocaleString('en-US');
+    }
+    function parseNumericInput(val) {
+      const clean = String(val ?? '').replace(/[^0-9]/g, '');
+      return clean ? parseInt(clean, 10) : 0;
+    }
+    function toLocalDatetimeValue(date) {
+      const d = new Date(date);
+      const pad = n => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+    function relTime(iso) {
+      const diff = (Date.now() - new Date(iso).getTime()) / 1000;
+      if (diff < 60) return 'just now';
+      if (diff < 3600) return `${Math.floor(diff/60)}m ago`;
+      if (diff < 86400) return `${Math.floor(diff/3600)}h ago`;
+      if (diff < 604800) return `${Math.floor(diff/86400)}d ago`;
+      return new Date(iso).toLocaleDateString();
+    }
+    function dateKey(iso) {
+      const d = new Date(iso);
+      return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    }
+    function calcWeighted(scoreObj, formula) {
+      const raw = Number(scoreObj.score) || 0;
+      const stars = Math.min(5, Math.max(1, Number(scoreObj.difficulty_stars) || 1));
+      const tier = scoreObj.difficulty_tier || 'Easy';
+      const custom = Number(scoreObj.custom_multiplier) || 1.0;
+      if (formula === 'raw') return raw;
+      if (formula === 'linear') return Math.round(raw * (0.8 + 0.2 * stars));
+      if (formula === 'exponential') return Math.round(raw * Math.pow(1.2, stars - 1));
+      const mult = tier === 'Custom' ? custom : (TIER_MULT[tier] || 1.0);
+      return Math.round(raw * mult);
+    }
+    function computeStreak(playerScores) {
+      if (!playerScores.length) return 0;
+      const days = new Set(playerScores.map(s => dateKey(s.played_at)));
+      let streak = 0;
+      const cursor = new Date();
+      cursor.setHours(0,0,0,0);
+      const todayKey = dateKey(cursor.toISOString());
+      if (!days.has(todayKey)) cursor.setDate(cursor.getDate() - 1);
+      while (days.has(dateKey(cursor.toISOString()))) {
+        streak++;
+        cursor.setDate(cursor.getDate() - 1);
+      }
+      return streak;
+    }
+    function copyText(text, successMsg = 'Copied to clipboard!') {
+      const done = () => showToast(successMsg, 'success');
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+      } else {
+        fallbackCopy(text, done);
+      }
+    }
+    function fallbackCopy(text, cb) {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); cb(); } catch { showToast('Could not copy automatically.', 'error'); }
+      ta.remove();
+    }
+    async function sha256Hex(str) {
+      if (window.crypto && crypto.subtle) {
+        const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+        return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2,'0')).join('');
+      }
+      return 'plain_' + str;
+    }
+    function makeId() {
+      return (crypto && crypto.randomUUID) ? crypto.randomUUID() : 'id-' + Math.random().toString(36).slice(2) + Date.now();
+    }
+
+    // =========================================================================
+    // STATE
+    // =========================================================================
+    const urlRoom = new URLSearchParams(window.location.search).get('room');
+    const savedCreds = lsGet('kirllion_sb_creds', null);
+    const savedSession = lsGet('kirllion_session', null);
+
+    const state = {
+      roomCode: (urlRoom || window.KIRLLION_CONFIG.DEFAULT_ROOM || 'CREW26').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12) || 'CREW26',
+      mode: 'demo', // 'demo' | 'live'
+      supabase: null,
+      realtimeChannel: null,
+      bucket: window.KIRLLION_CONFIG.STORAGE_BUCKET || 'kirllion-proofs',
+      activeTab: 'leaderboard',
+      timeframe: 'all',
+      weekStart: 1, // 1=Mon, 0=Sun, 6=Sat
+      rankMode: 'weighted',
+      formula: 'tier',
+      players: [],
+      scores: [],
+      activity: [],
+      currentUser: null, // { id, display_name, avatar, color, has_pin }
+      sessionPins: {}, // playerId -> pin (kept in memory only during session)
+      filters: { search: '', player: '', tier: '', from: '', to: '', sort: 'newest' },
+      formState: { stars: 3, tier: 'Hard', proofFile: null, proofDataUrl: null },
+      selectedAvatar: AVATARS[0],
+      selectedColor: COLORS[0],
+      charts: { trend: null, scatter: null }
+    };
+
+    // =========================================================================
+    // DEMO SEED DATA (Realistic Kirllion/Krillion ocean-depth rarity runs)
+    // =========================================================================
+    function loadDemoData() {
+      const now = Date.now();
+      const day = 86400000;
+      const p1 = { id: 'p-maya', room_code: state.roomCode, display_name: 'Maya', avatar: '🪼', color: '#22d3ee', has_pin: false, pin_hash: null };
+      const p2 = { id: 'p-rafiq', room_code: state.roomCode, display_name: 'Rafiq', avatar: '🦈', color: '#818cf8', has_pin: true, pin_hash: null };
+      const p3 = { id: 'p-zara', room_code: state.roomCode, display_name: 'Zara', avatar: '🐙', color: '#34d399', has_pin: false, pin_hash: null };
+      const p4 = { id: 'p-dev', room_code: state.roomCode, display_name: 'Dev', avatar: '🐳', color: '#fbbf24', has_pin: false, pin_hash: null };
+      // Set demo PIN "1234" for Rafiq so PIN guard can be tested
+      sha256Hex('demo:1234').then(h => { p2.pin_hash = h; });
+
+      state.players = [p1, p2, p3, p4];
+      state.scores = [
+        { id: 's1', room_code: state.roomCode, player_id: p1.id, player_name: p1.display_name, score: 5420, difficulty_stars: 5, difficulty_tier: 'Extreme', custom_multiplier: 1, mode_tag: 'Daily Dive', notes: 'Sank to the trench with goblin shark + coelacanth!', proof_url: null, played_at: new Date(now - 1000*60*42).toISOString() },
+        { id: 's2', room_code: state.roomCode, player_id: p2.id, player_name: p2.display_name, score: 4890, difficulty_stars: 4, difficulty_tier: 'Hard', custom_multiplier: 1, mode_tag: 'Daily Dive', notes: 'Demo PIN is 1234 if you want to test editing.', proof_url: null, played_at: new Date(now - 1000*60*180).toISOString() },
+        { id: 's3', room_code: state.roomCode, player_id: p3.id, player_name: p3.display_name, score: 4210, difficulty_stars: 3, difficulty_tier: 'Medium', custom_multiplier: 1, mode_tag: 'Unlimited', notes: 'Solid deep-cut streak on geography prompt.', proof_url: null, played_at: new Date(now - day*1).toISOString() },
+        { id: 's4', room_code: state.roomCode, player_id: p4.id, player_name: p4.display_name, score: 3750, difficulty_stars: 2, difficulty_tier: 'Easy', custom_multiplier: 1, mode_tag: 'Daily Dive', notes: 'Warmup dive before the midnight run.', proof_url: null, played_at: new Date(now - day*1.2).toISOString() },
+        { id: 's5', room_code: state.roomCode, player_id: p1.id, player_name: p1.display_name, score: 4380, difficulty_stars: 4, difficulty_tier: 'Hard', custom_multiplier: 1, mode_tag: 'Themed Pack', notes: 'Hit 3 One-in-a-Krillion picks in a row!', proof_url: null, played_at: new Date(now - day*2).toISOString() },
+        { id: 's6', room_code: state.roomCode, player_id: p2.id, player_name: p2.display_name, score: 5110, difficulty_stars: 5, difficulty_tier: 'Extreme', custom_multiplier: 1, mode_tag: 'Daily Dive', notes: 'Outran the clock on prompt #8.', proof_url: null, played_at: new Date(now - day*3).toISOString() },
+        { id: 's7', room_code: state.roomCode, player_id: p3.id, player_name: p3.display_name, score: 3980, difficulty_stars: 4, difficulty_tier: 'Hard', custom_multiplier: 1, mode_tag: 'Speedrun', notes: 'No passes, pure instinct.', proof_url: null, played_at: new Date(now - day*4).toISOString() },
+        { id: 's8', room_code: state.roomCode, player_id: p4.id, player_name: p4.display_name, score: 4650, difficulty_stars: 4, difficulty_tier: 'Custom', custom_multiplier: 1.8, mode_tag: 'Custom', notes: 'Zero-hint hardcore pack.', proof_url: null, played_at: new Date(now - day*5).toISOString() },
+        { id: 's9', room_code: state.roomCode, player_id: p1.id, player_name: p1.display_name, score: 3640, difficulty_stars: 3, difficulty_tier: 'Medium', custom_multiplier: 1, mode_tag: 'Daily Dive', notes: 'Played on phone commute.', proof_url: null, played_at: new Date(now - day*6).toISOString() },
+        { id: 's10', room_code: state.roomCode, player_id: p2.id, player_name: p2.display_name, score: 3420, difficulty_stars: 2, difficulty_tier: 'Easy', custom_multiplier: 1, mode_tag: 'Unlimited', notes: 'Testing new rarity strategy.', proof_url: null, played_at: new Date(now - day*8).toISOString() }
+      ];
+      state.activity = [
+        { id: 'a1', player_name: 'Maya', action_type: 'score_added', message: 'Maya logged 5,420 on Extreme — NEW ROOM RECORD!', created_at: new Date(now - 1000*60*42).toISOString() },
+        { id: 'a2', player_name: 'Rafiq', action_type: 'score_added', message: 'Rafiq logged 4,890 on Hard (Daily Dive)', created_at: new Date(now - 1000*60*180).toISOString() },
+        { id: 'a3', player_name: 'Zara', action_type: 'score_added', message: 'Zara logged 4,210 on Medium — NEW PB!', created_at: new Date(now - day*1).toISOString() },
+        { id: 'a4', player_name: 'Dev', action_type: 'player_joined', message: 'Dev joined room ' + state.roomCode, created_at: new Date(now - day*5.2).toISOString() }
+      ];
+      if (!state.currentUser) {
+        state.currentUser = { id: p1.id, display_name: p1.display_name, avatar: p1.avatar, color: p1.color, has_pin: false };
+      }
+      renderAll();
+    }
+
+    // =========================================================================
+    // SUPABASE LIVE BACKEND INTEGRATION
+    // =========================================================================
+    async function initBackend() {
+      const url = (window.KIRLLION_CONFIG.SUPABASE_URL || savedCreds?.url || '').trim();
+      const key = (window.KIRLLION_CONFIG.SUPABASE_ANON_KEY || savedCreds?.key || '').trim();
+
+      if (!url || !key || !window.supabase) {
+        state.mode = 'demo';
+        updateSyncUI();
+        loadDemoData();
+        return;
+      }
+
+      try {
+        state.supabase = window.supabase.createClient(url, key);
+        state.mode = 'live';
+        updateSyncUI();
+        await fetchLiveRoom();
+        subscribeRealtime();
+        showToast(`Connected live to room ${state.roomCode}!`, 'success');
+      } catch (err) {
+        console.error(err);
+        state.mode = 'demo';
+        updateSyncUI();
+        loadDemoData();
+        showToast('Could not reach Supabase — switched to Demo Mode.', 'error');
+      }
+    }
+
+    async function fetchLiveRoom() {
+      if (state.mode !== 'live' || !state.supabase) return;
+      const rc = state.roomCode;
+      // Ensure room exists
+      await state.supabase.from('rooms').upsert({ code: rc }, { onConflict: 'code', ignoreDuplicates: true });
+
+      const [playersRes, scoresRes, actRes] = await Promise.all([
+        state.supabase.from('players_public').select('*').eq('room_code', rc).order('created_at', { ascending: true }),
+        state.supabase.from('scores').select('*').eq('room_code', rc).order('played_at', { ascending: false }),
+        state.supabase.from('activity_log').select('*').eq('room_code', rc).order('created_at', { ascending: false }).limit(60)
+      ]);
+      if (playersRes.error) throw playersRes.error;
+      if (scoresRes.error) throw scoresRes.error;
+
+      state.players = playersRes.data || [];
+      state.scores = scoresRes.data || [];
+      state.activity = actRes.data || [];
+
+      if (savedSession && savedSession.room_code === rc) {
+        const match = state.players.find(p => p.id === savedSession.id);
+        if (match) state.currentUser = match;
+      } else if (state.players.length && !state.currentUser) {
+        state.currentUser = state.players[0];
+      }
+      renderAll();
+    }
+
+    function subscribeRealtime() {
+      if (!state.supabase) return;
+      if (state.realtimeChannel) {
+        state.supabase.removeChannel(state.realtimeChannel);
+      }
+      const rc = state.roomCode;
+      state.realtimeChannel = state.supabase
+        .channel(`kirllion-room-${rc}`)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'scores', filter: `room_code=eq.${rc}` }, () => fetchLiveRoom())
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'players', filter: `room_code=eq.${rc}` }, () => fetchLiveRoom())
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'activity_log', filter: `room_code=eq.${rc}` }, () => fetchLiveRoom())
+        .subscribe();
+    }
+
+    function updateSyncUI() {
+      document.getElementById('header-room-code').textContent = state.roomCode;
+      const dot = document.getElementById('sync-dot');
+      const label = document.getElementById('header-sync-label');
+      const banner = document.getElementById('demo-banner');
+      if (state.mode === 'live') {
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400 live-dot';
+        label.textContent = 'Live Supabase Realtime Sync Active';
+        banner.classList.add('hidden');
+      } else {
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400 live-dot';
+        label.textContent = 'Demo Mode · Click Backend to sync live';
+        banner.classList.remove('hidden');
+      }
+    }
+
+    // =========================================================================
+    // FILTERING & AGGREGATION
+    // =========================================================================
+    function getPeriodStart(tf, weekStart) {
+      const now = new Date();
+      if (tf === 'daily') {
+        return new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+      }
+      if (tf === 'weekly') {
+        const d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const diff = (d.getDay() - weekStart + 7) % 7;
+        d.setDate(d.getDate() - diff);
+        return d.getTime();
+      }
+      if (tf === 'monthly') {
+        return new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+      }
+      return 0;
+    }
+
+    function getPlayerById(id) {
+      return state.players.find(p => p.id === id) || { display_name: 'Unknown', avatar: '🐙', color: '#22d3ee', has_pin: false };
+    }
+
+    function computeLeaderboards() {
+      const start = getPeriodStart(state.timeframe, state.weekStart);
+      const periodScores = state.scores.filter(s => new Date(s.played_at).getTime() >= start);
+
+      // Compute all-time PB per player & room record
+      const allTimeBestRaw = {};
+      let roomBestRaw = 0;
+      let roomBestWeighted = 0;
+      state.scores.forEach(s => {
+        const r = Number(s.score) || 0;
+        const w = calcWeighted(s, state.formula);
+        if (!allTimeBestRaw[s.player_id] || r > allTimeBestRaw[s.player_id]) allTimeBestRaw[s.player_id] = r;
+        if (r > roomBestRaw) roomBestRaw = r;
+        if (w > roomBestWeighted) roomBestWeighted = w;
+      });
+
+      const rows = state.players.map(p => {
+        const pAll = state.scores.filter(s => s.player_id === p.id).sort((a,b) => new Date(a.played_at) - new Date(b.played_at));
+        const pPer = periodScores.filter(s => s.player_id === p.id);
+        const rawVals = pPer.map(s => Number(s.score) || 0);
+        const wVals = pPer.map(s => calcWeighted(s, state.formula));
+
+        const bestRaw = rawVals.length ? Math.max(...rawVals) : 0;
+        const bestWeighted = wVals.length ? Math.max(...wVals) : 0;
+        const totalRaw = rawVals.reduce((a,b) => a+b, 0);
+        const totalWeighted = wVals.reduce((a,b) => a+b, 0);
+        const avgRaw = rawVals.length ? totalRaw / rawVals.length : 0;
+        const avgWeighted = wVals.length ? totalWeighted / wVals.length : 0;
+        const avgDiff = pPer.length ? pPer.reduce((a,b) => a + (Number(b.difficulty_stars)||1), 0) / pPer.length : 0;
+
+        let rankMetric = bestWeighted;
+        if (state.rankMode === 'highest') rankMetric = bestRaw;
+        if (state.rankMode === 'total') rankMetric = state.formula === 'raw' ? totalRaw : totalWeighted;
+        if (state.rankMode === 'average') rankMetric = state.formula === 'raw' ? avgRaw : avgWeighted;
+
+        return {
+          player: p,
+          runs: pPer.length,
+          bestRaw,
+          bestWeighted,
+          totalRaw,
+          totalWeighted,
+          avgRaw,
+          avgWeighted,
+          avgDiff,
+          rankMetric,
+          streak: computeStreak(pAll),
+          sparkValues: pAll.slice(-10).map(s => calcWeighted(s, state.formula)),
+          isRoomRecord: bestRaw > 0 && bestRaw === roomBestRaw
+        };
+      });
+
+      rows.sort((a, b) => b.rankMetric - a.rankMetric || b.runs - a.runs);
+      return { rows, periodScores, allTimeBestRaw, roomBestRaw, roomBestWeighted };
+    }
+
+    function buildSparklineSVG(vals, color) {
+      if (!vals || vals.length < 2) {
+        return `<span class="text-[10px] text-slate-400">—</span>`;
+      }
+      const w = 78, h = 24, pad = 2;
+      const min = Math.min(...vals), max = Math.max(...vals);
+      const span = max - min || 1;
+      const pts = vals.map((v, i) => {
+        const x = pad + (i / (vals.length - 1)) * (w - pad * 2);
+        const y = h - pad - ((v - min) / span) * (h - pad * 2);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(' ');
+      return `<svg width="${w}" height="${h}" class="overflow-visible"><polyline fill="none" stroke="${esc(color)}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="${pts}" /></svg>`;
+    }
+
+    // =========================================================================
+    // RENDERING
+    // =========================================================================
+    function renderAll() {
+      // Header profile
+      const cur = state.currentUser;
+      document.getElementById('header-avatar').textContent = cur ? cur.avatar : '🐙';
+      document.getElementById('header-player-name').textContent = cur ? cur.display_name : 'Join';
+
+      // Nav tabs active state
+      document.querySelectorAll('.nav-tab').forEach(btn => {
+        const active = btn.dataset.tab === state.activeTab;
+        btn.className = active
+          ? 'nav-tab px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition whitespace-nowrap flex items-center gap-1.5 bg-white dark:bg-abyss-700 shadow text-cyan-600 dark:text-cyan-300'
+          : 'nav-tab px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition whitespace-nowrap flex items-center gap-1.5 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white';
+      });
+      ['leaderboard','feed','analytics','activity'].forEach(t => {
+        document.getElementById(`panel-${t}`).classList.toggle('hidden', state.activeTab !== t);
+      });
+
+      // Timeframe buttons
+      document.querySelectorAll('.tf-btn').forEach(btn => {
+        const active = btn.dataset.tf === state.timeframe;
+        btn.className = active
+          ? 'tf-btn px-2.5 py-1 rounded-lg text-xs font-semibold transition bg-cyan-500 text-slate-950 shadow-sm'
+          : 'tf-btn px-2.5 py-1 rounded-lg text-xs font-semibold transition text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800';
+      });
+      document.getElementById('week-start-select').classList.toggle('hidden', state.timeframe !== 'weekly');
+      document.getElementById('formula-pill').textContent = FORMULA_LABELS[state.formula];
+      document.getElementById('formula-select').value = state.formula;
+      document.getElementById('rank-mode-select').value = state.rankMode;
+
+      renderKPIs();
+      renderLeaderboard();
+      renderMiniActivity();
+      renderFeed();
+      renderFullActivity();
+      populatePlayerSelects();
+      if (state.activeTab === 'analytics') {
+        renderCharts();
+        renderH2H();
+      }
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function renderKPIs() {
+      const { roomBestRaw, roomBestWeighted } = computeLeaderboards();
+      const topScoreObj = [...state.scores].sort((a,b) => Number(b.score) - Number(a.score))[0];
+      const avgWeightedAll = state.scores.length
+        ? state.scores.reduce((sum, s) => sum + calcWeighted(s, state.formula), 0) / state.scores.length
+        : 0;
+      const topStreak = Math.max(0, ...state.players.map(p => computeStreak(state.scores.filter(s => s.player_id === p.id))));
+
+      const cards = [
+        { label: 'Room Record (Raw)', value: fmtNum(roomBestRaw), sub: topScoreObj ? `by ${topScoreObj.player_name} · ${topScoreObj.difficulty_tier}` : 'No runs yet', icon: 'crown', accent: 'text-amber-400' },
+        { label: 'Top Weighted Score', value: fmtNum(roomBestWeighted), sub: `Formula: ${FORMULA_LABELS[state.formula]}`, icon: 'zap', accent: 'text-cyan-400' },
+        { label: 'Total Runs Logged', value: fmtNum(state.scores.length), sub: `${state.players.length} friends active`, icon: 'flame', accent: 'text-indigo-400' },
+        { label: 'Avg Weighted / Streak', value: fmtNum(avgWeightedAll), sub: `Best streak: ${topStreak} day${topStreak===1?'':'s'}`, icon: 'trending-up', accent: 'text-emerald-400' }
+      ];
+
+      document.getElementById('kpi-row').innerHTML = cards.map(c => `
+        <div class="card rounded-2xl p-3.5 sm:p-4 flex flex-col justify-between gap-1.5">
+          <div class="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+            <span>${esc(c.label)}</span>
+            <i data-lucide="${c.icon}" class="w-4 h-4 ${c.accent}"></i>
+          </div>
+          <div class="text-xl sm:text-2xl font-extrabold font-mono tracking-tight">${esc(c.value)}</div>
+          <div class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${esc(c.sub)}</div>
+        </div>
+      `).join('');
+    }
+
+    function renderLeaderboard() {
+      const { rows } = computeLeaderboards();
+      const tfNames = { daily: 'Today', weekly: 'This Week', monthly: 'This Month', all: 'All-Time' };
+      document.getElementById('standings-subtitle').textContent = `· ${tfNames[state.timeframe]}`;
+
+      const container = document.getElementById('leaderboard-body');
+      if (!rows.length) {
+        container.innerHTML = `<div class="p-10 text-center text-sm text-slate-500">No players in this room yet. Click <strong>Log Score</strong> to get started!</div>`;
+        return;
+      }
+
+      container.innerHTML = rows.map((r, idx) => {
+        const rank = idx + 1;
+        const medal = rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : `#${rank}`;
+        const p = r.player;
+        const metricLabel = state.rankMode === 'highest' ? 'Best Raw' : state.rankMode === 'total' ? 'Total Pts' : state.rankMode === 'average' ? 'Avg Score' : 'Best Weighted';
+        return `
+          <div class="px-4 py-3.5 flex flex-wrap sm:flex-nowrap items-center gap-3 hover:bg-slate-100/60 dark:hover:bg-abyss-800/50 transition">
+            <div class="w-8 text-center font-extrabold text-sm sm:text-base shrink-0">${medal}</div>
+            <div class="w-10 h-10 rounded-xl flex items-center justify-center text-xl shrink-0 border" style="background:${esc(p.color)}22;border-color:${esc(p.color)}55;">
+              ${esc(p.avatar)}
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="font-bold text-sm truncate">${esc(p.display_name)}</span>
+                ${r.isRoomRecord ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-400/20 text-amber-700 dark:text-amber-300">👑 RECORD</span>` : ''}
+                ${p.has_pin ? `<span class="text-[10px] text-slate-400" title="PIN protected">🔒</span>` : ''}
+                ${r.streak >= 2 ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-orange-500/15 text-orange-600 dark:text-orange-300">🔥 ${r.streak}d</span>` : ''}
+              </div>
+              <div class="text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 mt-0.5">
+                <span>${r.runs} run${r.runs===1?'':'s'}</span>
+                <span>Raw Best: <strong class="font-mono text-slate-700 dark:text-slate-200">${fmtNum(r.bestRaw)}</strong></span>
+                <span>Avg ★: <strong>${r.avgDiff ? r.avgDiff.toFixed(1) : '—'}</strong></span>
+              </div>
+            </div>
+            <div class="hidden md:flex items-center px-2 shrink-0" title="Recent weighted trend">
+              ${buildSparklineSVG(r.sparkValues, p.color)}
+            </div>
+            <div class="text-right shrink-0 ml-auto">
+              <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">${metricLabel}</div>
+              <div class="text-base sm:text-lg font-extrabold font-mono text-cyan-600 dark:text-cyan-300">${fmtNum(r.rankMetric)}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderMiniActivity() {
+      const el = document.getElementById('mini-activity-list');
+      const items = state.activity.slice(0, 7);
+      if (!items.length) {
+        el.innerHTML = `<div class="text-xs text-slate-500 py-6 text-center">Activity will appear here as friends post scores.</div>`;
+        return;
+      }
+      el.innerHTML = items.map(a => `
+        <div class="flex items-start gap-2.5 text-xs p-2 rounded-xl bg-slate-100/70 dark:bg-abyss-900/60">
+          <div class="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0 ${a.action_type==='score_deleted'?'bg-rose-400':a.action_type==='score_updated'?'bg-amber-400':'bg-cyan-400'}"></div>
+          <div class="min-w-0 flex-1">
+            <div class="text-slate-800 dark:text-slate-200 leading-snug">${esc(a.message)}</div>
+            <div class="text-[10px] text-slate-400 mt-0.5">${relTime(a.created_at)}</div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderFullActivity() {
+      const el = document.getElementById('full-activity-list');
+      if (!state.activity.length) {
+        el.innerHTML = `<div class="p-8 text-center text-sm text-slate-500">No activity recorded yet.</div>`;
+        return;
+      }
+      el.innerHTML = state.activity.map(a => `
+        <div class="px-4 py-3 flex items-center justify-between gap-3 text-xs sm:text-sm">
+          <div class="flex items-center gap-3 min-w-0">
+            <span class="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase shrink-0 ${
+              a.action_type === 'score_deleted' ? 'bg-rose-500/15 text-rose-500' :
+              a.action_type === 'score_updated' ? 'bg-amber-500/15 text-amber-500' :
+              a.action_type === 'player_joined' ? 'bg-indigo-500/15 text-indigo-400' :
+              'bg-emerald-500/15 text-emerald-500'
+            }">${esc(a.action_type.replace('_',' '))}</span>
+            <span class="truncate">${esc(a.message)}</span>
+          </div>
+          <span class="text-[11px] text-slate-400 shrink-0">${relTime(a.created_at)}</span>
+        </div>
+      `).join('');
+    }
+
+    function getFilteredScores() {
+      const f = state.filters;
+      const q = f.search.trim().toLowerCase();
+      let list = state.scores.filter(s => {
+        if (f.player && s.player_id !== f.player) return false;
+        if (f.tier && s.difficulty_tier !== f.tier) return false;
+        if (f.from && dateKey(s.played_at) < f.from) return false;
+        if (f.to && dateKey(s.played_at) > f.to) return false;
+        if (q) {
+          const hay = `${s.player_name} ${s.mode_tag} ${s.notes || ''} ${s.difficulty_tier}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      list.sort((a, b) => {
+        if (f.sort === 'oldest') return new Date(a.played_at) - new Date(b.played_at);
+        if (f.sort === 'raw_desc') return Number(b.score) - Number(a.score);
+        if (f.sort === 'weighted_desc') return calcWeighted(b, state.formula) - calcWeighted(a, state.formula);
+        if (f.sort === 'diff_desc') return Number(b.difficulty_stars) - Number(a.difficulty_stars) || Number(b.score) - Number(a.score);
+        return new Date(b.played_at) - new Date(a.played_at);
+      });
+      return list;
+    }
+
+    function renderFeed() {
+      const list = getFilteredScores();
+      document.getElementById('feed-count-badge').textContent = `${list.length} of ${state.scores.length} runs`;
+      const container = document.getElementById('score-feed-list');
+
+      if (!list.length) {
+        container.innerHTML = `<div class="p-10 text-center text-sm text-slate-500">No scores match these filters. Try clearing filters or log a new score!</div>`;
+        return;
+      }
+
+      // Track each player's personal best raw score for PB badge
+      const pbMap = {};
+      state.scores.forEach(s => {
+        const r = Number(s.score) || 0;
+        if (!pbMap[s.player_id] || r > pbMap[s.player_id]) pbMap[s.player_id] = r;
+      });
+
+      container.innerHTML = list.map(s => {
+        const p = getPlayerById(s.player_id);
+        const w = calcWeighted(s, state.formula);
+        const isPB = Number(s.score) > 0 && Number(s.score) === pbMap[s.player_id];
+        const stars = '★'.repeat(s.difficulty_stars) + '☆'.repeat(5 - s.difficulty_stars);
+        const tierCls = TIER_BADGE[s.difficulty_tier] || TIER_BADGE.Easy;
+        return `
+          <div class="p-4 flex flex-col sm:flex-row sm:items-center gap-3 hover:bg-slate-100/60 dark:hover:bg-abyss-800/50 transition">
+            <div class="flex items-center gap-3 min-w-0 flex-1">
+              <div class="w-10 h-10 rounded-xl flex items-center justify-center text-xl shrink-0 border" style="background:${esc(p.color)}22;border-color:${esc(p.color)}55;">
+                ${esc(p.avatar)}
+              </div>
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="font-bold text-sm">${esc(s.player_name)}</span>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${tierCls}">${esc(s.difficulty_tier)}${s.difficulty_tier==='Custom'?` ${s.custom_multiplier}×`:''}</span>
+                  <span class="text-amber-400 text-xs tracking-tight">${stars}</span>
+                  <span class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-200/80 dark:bg-slate-800">${esc(s.mode_tag)}</span>
+                  ${isPB ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-cyan-500/20 text-cyan-700 dark:text-cyan-300">PB</span>` : ''}
+                </div>
+                ${s.notes ? `<p class="text-xs text-slate-600 dark:text-slate-300 mt-1 line-clamp-2">${esc(s.notes)}</p>` : ''}
+                <div class="text-[11px] text-slate-400 mt-1 flex flex-wrap items-center gap-3">
+                  <span>${new Date(s.played_at).toLocaleString()}</span>
+                  ${s.proof_url ? `<button data-proof-url="${esc(s.proof_url)}" class="text-cyan-600 dark:text-cyan-400 hover:underline font-medium inline-flex items-center gap-1"><i data-lucide="image" class="w-3 h-3"></i>Proof</button>` : ''}
+                </div>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between sm:justify-end gap-4 shrink-0">
+              <div class="text-left sm:text-right">
+                <div class="text-base sm:text-lg font-extrabold font-mono">${fmtNum(s.score)}</div>
+                <div class="text-[11px] font-mono text-cyan-600 dark:text-cyan-400">Weighted: ${fmtNum(w)}</div>
+              </div>
+              <div class="flex items-center gap-1">
+                <button data-edit-id="${esc(s.id)}" class="p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700 transition" title="Edit score">
+                  <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                </button>
+                <button data-delete-id="${esc(s.id)}" class="p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-rose-500/20 hover:text-rose-500 transition" title="Delete score">
+                  <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function populatePlayerSelects() {
+      const opts = state.players.map(p => `<option value="${esc(p.id)}">${esc(p.avatar)} ${esc(p.display_name)}</option>`).join('');
+      const fSel = document.getElementById('filter-player');
+      const fVal = fSel.value;
+      fSel.innerHTML = `<option value="">All Friends</option>` + opts;
+      fSel.value = fVal;
+
+      const iSel = document.getElementById('input-player');
+      const iVal = iSel.value;
+      iSel.innerHTML = opts;
+      iSel.value = iVal || (state.currentUser ? state.currentUser.id : (state.players[0]?.id || ''));
+
+      const hA = document.getElementById('h2h-a');
+      const hB = document.getElementById('h2h-b');
+      const aVal = hA.value || state.players[0]?.id || '';
+      const bVal = hB.value || state.players[1]?.id || state.players[0]?.id || '';
+      hA.innerHTML = opts; hB.innerHTML = opts;
+      hA.value = aVal; hB.value = bVal;
+    }
+
+    // =========================================================================
+    // CHARTS & HEAD-TO-HEAD
+    // =========================================================================
+    function renderCharts() {
+      if (!window.Chart) return;
+      const isDark = document.documentElement.classList.contains('dark');
+      const gridColor = isDark ? 'rgba(148,163,184,0.12)' : 'rgba(15,23,42,0.08)';
+      const tickColor = isDark ? '#94a3b8' : '#475569';
+
+      // Trend Chart
+      if (state.charts.trend) state.charts.trend.destroy();
+      const sortedDates = [...new Set(state.scores.map(s => dateKey(s.played_at)))].sort();
+      const trendDatasets = state.players.map(p => {
+        const data = sortedDates.map(dk => {
+          const dayRuns = state.scores.filter(s => s.player_id === p.id && dateKey(s.played_at) === dk);
+          return dayRuns.length ? Math.max(...dayRuns.map(s => calcWeighted(s, state.formula))) : null;
+        });
+        return {
+          label: `${p.avatar} ${p.display_name}`,
+          data,
+          borderColor: p.color,
+          backgroundColor: p.color,
+          tension: 0.32,
+          spanGaps: true,
+          pointRadius: 4
+        };
+      });
+
+      const tCtx = document.getElementById('trend-chart').getContext('2d');
+      state.charts.trend = new Chart(tCtx, {
+        type: 'line',
+        data: { labels: sortedDates.map(d => d.slice(5)), datasets: trendDatasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: tickColor, boxWidth: 10, font: { size: 11 } } } },
+          scales: {
+            x: { grid: { color: gridColor }, ticks: { color: tickColor } },
+            y: { grid: { color: gridColor }, ticks: { color: tickColor } }
+          }
+        }
+      });
+
+      // Scatter Chart: Score vs Difficulty
+      if (state.charts.scatter) state.charts.scatter.destroy();
+      const scatterDatasets = state.players.map(p => ({
+        label: `${p.avatar} ${p.display_name}`,
+        data: state.scores.filter(s => s.player_id === p.id).map(s => ({
+          x: Number(s.difficulty_stars) + (Math.random() - 0.5) * 0.12,
+          y: Number(s.score)
+        })),
+        backgroundColor: p.color + 'cc',
+        borderColor: p.color,
+        pointRadius: 6,
+        pointHoverRadius: 8
+      }));
+
+      const sCtx = document.getElementById('scatter-chart').getContext('2d');
+      state.charts.scatter = new Chart(sCtx, {
+        type: 'scatter',
+        data: { datasets: scatterDatasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: tickColor, boxWidth: 10, font: { size: 11 } } } },
+          scales: {
+            x: {
+              min: 0.5, max: 5.5,
+              title: { display: true, text: 'Difficulty (Stars)', color: tickColor },
+              grid: { color: gridColor },
+              ticks: { color: tickColor, stepSize: 1, callback: v => v >= 1 && v <= 5 ? `${v}★` : '' }
+            },
+            y: {
+              title: { display: true, text: 'Raw Score', color: tickColor },
+              grid: { color: gridColor },
+              ticks: { color: tickColor }
+            }
+          }
+        }
+      });
+    }
+
+    function renderH2H() {
+      const idA = document.getElementById('h2h-a').value;
+      const idB = document.getElementById('h2h-b').value;
+      const wrap = document.getElementById('h2h-content');
+      const pA = getPlayerById(idA), pB = getPlayerById(idB);
+      const sA = state.scores.filter(s => s.player_id === idA);
+      const sB = state.scores.filter(s => s.player_id === idB);
+
+      const stats = arr => ({
+        runs: arr.length,
+        pbRaw: arr.length ? Math.max(...arr.map(s => Number(s.score))) : 0,
+        avgRaw: arr.length ? arr.reduce((a,b) => a+Number(b.score), 0) / arr.length : 0,
+        avgW: arr.length ? arr.reduce((a,b) => a+calcWeighted(b, state.formula), 0) / arr.length : 0,
+        avgDiff: arr.length ? arr.reduce((a,b) => a+Number(b.difficulty_stars), 0) / arr.length : 0,
+        streak: computeStreak(arr)
+      });
+      const A = stats(sA), B = stats(sB);
+
+      // Shared date head-to-head wins
+      const daysA = {}, daysB = {};
+      sA.forEach(s => { const k = dateKey(s.played_at); daysA[k] = Math.max(daysA[k]||0, calcWeighted(s, state.formula)); });
+      sB.forEach(s => { const k = dateKey(s.played_at); daysB[k] = Math.max(daysB[k]||0, calcWeighted(s, state.formula)); });
+      let winsA = 0, winsB = 0;
+      Object.keys(daysA).forEach(k => {
+        if (daysB[k] !== undefined) {
+          if (daysA[k] > daysB[k]) winsA++;
+          else if (daysB[k] > daysA[k]) winsB++;
+        }
+      });
+
+      const metrics = [
+        { label: 'Personal Best (Raw)', a: A.pbRaw, b: B.pbRaw, fmt: fmtNum },
+        { label: 'Average Raw Score', a: A.avgRaw, b: B.avgRaw, fmt: fmtNum },
+        { label: `Avg Weighted (${FORMULA_LABELS[state.formula]})`, a: A.avgW, b: B.avgW, fmt: fmtNum },
+        { label: 'Total Runs Logged', a: A.runs, b: B.runs, fmt: v => v },
+        { label: 'Avg Difficulty Stars', a: A.avgDiff, b: B.avgDiff, fmt: v => v.toFixed(2) + '★' },
+        { label: 'Current Streak', a: A.streak, b: B.streak, fmt: v => `${v}d` },
+        { label: 'Shared-Day H2H Wins', a: winsA, b: winsB, fmt: v => v }
+      ];
+
+      wrap.innerHTML = `
+        <div class="grid grid-cols-3 items-center pb-3 mb-2 border-b border-slate-200 dark:border-slate-800 text-center">
+          <div class="font-extrabold text-sm flex items-center justify-center gap-2"><span>${esc(pA.avatar)}</span><span style="color:${esc(pA.color)}">${esc(pA.display_name)}</span></div>
+          <div class="text-[11px] uppercase tracking-wider font-semibold text-slate-400">Metric</div>
+          <div class="font-extrabold text-sm flex items-center justify-center gap-2"><span>${esc(pB.avatar)}</span><span style="color:${esc(pB.color)}">${esc(pB.display_name)}</span></div>
+        </div>
+        <div class="space-y-2">
+          ${metrics.map(m => {
+            const winA = m.a > m.b, winB = m.b > m.a;
+            return `
+              <div class="grid grid-cols-3 items-center text-center py-2 px-2 rounded-xl bg-slate-100/60 dark:bg-abyss-900/60 text-xs sm:text-sm">
+                <div class="font-mono font-bold ${winA?'text-emerald-600 dark:text-emerald-400':''}">${m.fmt(m.a)} ${winA?'🏆':''}</div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400 font-medium">${m.label}</div>
+                <div class="font-mono font-bold ${winB?'text-emerald-600 dark:text-emerald-400':''}">${m.fmt(m.b)} ${winB?'🏆':''}</div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // TOASTS, CALLOUTS & MODALS
+    // =========================================================================
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const colors = {
+        success: 'bg-emerald-500 text-slate-950',
+        error: 'bg-rose-500 text-white',
+        info: 'bg-slate-800 text-white border border-slate-700'
+      };
+      el.className = `pointer-events-auto px-4 py-2.5 rounded-xl shadow-xl text-xs sm:text-sm font-semibold anim-in ${colors[type] || colors.info}`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity 0.25s'; setTimeout(() => el.remove(), 260); }, 3200);
+    }
+
+    function celebrateRecord(text) {
+      const banner = document.getElementById('record-banner');
+      document.getElementById('record-banner-text').textContent = text;
+      banner.classList.remove('hidden');
+      if (window.confetti) {
+        confetti({ particleCount: 90, spread: 70, origin: { y: 0.25 } });
+      }
+      setTimeout(() => banner.classList.add('hidden'), 3800);
+    }
+
+    function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
+    function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+
+    // =========================================================================
+    // LOG / EDIT / DELETE SCORE
+    // =========================================================================
+    function renderStarPicker() {
+      const wrap = document.getElementById('star-picker');
+      wrap.innerHTML = [1,2,3,4,5].map(n => `
+        <button type="button" data-star="${n}" class="star-btn text-xl leading-none ${n <= state.formState.stars ? 'text-amber-400' : 'text-slate-300 dark:text-slate-600'}">★</button>
+      `).join('');
+      wrap.querySelectorAll('button').forEach(b => {
+        b.addEventListener('click', () => {
+          state.formState.stars = Number(b.dataset.star);
+          renderStarPicker();
+          updateWeightedPreview();
+        });
+      });
+    }
+
+    function renderTierPicker() {
+      document.querySelectorAll('.tier-btn').forEach(b => {
+        const active = b.dataset.tier === state.formState.tier;
+        b.className = active
+          ? 'tier-btn px-2.5 py-1 rounded-lg text-xs font-semibold border bg-cyan-500 text-slate-950 border-cyan-500'
+          : 'tier-btn px-2.5 py-1 rounded-lg text-xs font-semibold border border-slate-300 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-800';
+      });
+      document.getElementById('custom-mult-wrap').classList.toggle('hidden', state.formState.tier !== 'Custom');
+      updateWeightedPreview();
+    }
+
+    function updateWeightedPreview() {
+      const raw = parseNumericInput(document.getElementById('input-score').value);
+      const custom = parseFloat(document.getElementById('input-custom-mult').value) || 1.0;
+      const w = calcWeighted({ score: raw, difficulty_stars: state.formState.stars, difficulty_tier: state.formState.tier, custom_multiplier: custom }, state.formula);
+      document.getElementById('weighted-preview').textContent = `${fmtNum(w)} (${FORMULA_LABELS[state.formula]})`;
+    }
+
+    function openLogModal(editObj = null) {
+      populatePlayerSelects();
+      const form = document.getElementById('form-score');
+      form.reset();
+      state.formState.proofFile = null;
+      state.formState.proofDataUrl = null;
+      document.getElementById('proof-preview').classList.add('hidden');
+      document.getElementById('btn-clear-proof').classList.add('hidden');
+
+      if (editObj) {
+        document.getElementById('score-modal-title').textContent = 'Edit Score Entry';
+        document.getElementById('btn-submit-score').textContent = 'Save Changes';
+        document.getElementById('edit-score-id').value = editObj.id;
+        document.getElementById('input-player').value = editObj.player_id;
+        document.getElementById('input-player').disabled = true;
+        document.getElementById('input-score').value = fmtNum(editObj.score);
+        document.getElementById('input-datetime').value = toLocalDatetimeValue(editObj.played_at);
+        document.getElementById('input-mode').value = editObj.mode_tag || 'Daily Dive';
+        document.getElementById('input-notes').value = editObj.notes || '';
+        document.getElementById('input-custom-mult').value = editObj.custom_multiplier || 1.0;
+        state.formState.stars = editObj.difficulty_stars || 3;
+        state.formState.tier = editObj.difficulty_tier || 'Hard';
+        const owner = getPlayerById(editObj.player_id);
+        document.getElementById('edit-pin-wrap').classList.toggle('hidden', !owner.has_pin);
+        document.getElementById('input-edit-pin').value = state.sessionPins[owner.id] || '';
+      } else {
+        document.getElementById('score-modal-title').textContent = 'Log New Score';
+        document.getElementById('btn-submit-score').textContent = 'Save Score';
+        document.getElementById('edit-score-id').value = '';
+        document.getElementById('input-player').disabled = false;
+        if (state.currentUser) document.getElementById('input-player').value = state.currentUser.id;
+        document.getElementById('input-datetime').value = toLocalDatetimeValue(new Date());
+        document.getElementById('input-mode').value = 'Daily Dive';
+        state.formState.stars = 3;
+        state.formState.tier = 'Hard';
+        document.getElementById('edit-pin-wrap').classList.add('hidden');
+      }
+      renderStarPicker();
+      renderTierPicker();
+      openModal('modal-score');
+    }
+
+    async function handleSaveScore(e) {
+      e.preventDefault();
+      const editId = document.getElementById('edit-score-id').value;
+      const rawScore = parseNumericInput(document.getElementById('input-score').value);
+      if (rawScore <= 0) { showToast('Please enter a score greater than 0.', 'error'); return; }
+
+      const playerId = document.getElementById('input-player').value;
+      const player = getPlayerById(playerId);
+      const playedAt = new Date(document.getElementById('input-datetime').value || Date.now()).toISOString();
+      const modeTag = document.getElementById('input-mode').value.trim() || 'Daily Dive';
+      const notes = document.getElementById('input-notes').value.trim();
+      const customMult = state.formState.tier === 'Custom' ? (parseFloat(document.getElementById('input-custom-mult').value) || 1.0) : 1.0;
+
+      // Proof upload
+      let proofUrl = state.formState.proofDataUrl || null;
+      if (state.mode === 'live' && state.formState.proofFile && state.supabase) {
+        const ext = state.formState.proofFile.name.split('.').pop() || 'png';
+        const path = `${state.roomCode}/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+        const up = await state.supabase.storage.from(state.bucket).upload(path, state.formState.proofFile, { upsert: false });
+        if (!up.error) {
+          const { data } = state.supabase.storage.from(state.bucket).getPublicUrl(path);
+          proofUrl = data?.publicUrl || null;
+        }
+      }
+
+      if (editId) {
+        const pin = document.getElementById('input-edit-pin').value.trim();
+        if (state.mode === 'live') {
+          const { error } = await state.supabase.rpc('update_score_with_pin', {
+            p_score_id: editId,
+            p_pin: pin,
+            p_score: rawScore,
+            p_difficulty_stars: state.formState.stars,
+            p_difficulty_tier: state.formState.tier,
+            p_custom_multiplier: customMult,
+            p_mode_tag: modeTag,
+            p_notes: notes,
+            p_played_at: playedAt
+          });
+          if (error) { showToast(error.message, 'error'); return; }
+          if (pin) state.sessionPins[playerId] = pin;
+          await fetchLiveRoom();
+        } else {
+          const existing = state.scores.find(s => s.id === editId);
+          if (!existing) return;
+          if (player.has_pin && player.pin_hash) {
+            const h = await sha256Hex('demo:' + pin);
+            if (h !== player.pin_hash) { showToast('Incorrect 4-digit PIN (Rafiq demo PIN is 1234).', 'error'); return; }
+            state.sessionPins[playerId] = pin;
+          }
+          Object.assign(existing, {
+            score: rawScore,
+            difficulty_stars: state.formState.stars,
+            difficulty_tier: state.formState.tier,
+            custom_multiplier: customMult,
+            mode_tag: modeTag,
+            notes,
+            played_at: playedAt
+          });
+          if (proofUrl) existing.proof_url = proofUrl;
+          state.activity.unshift({ id: makeId(), player_name: player.display_name, action_type: 'score_updated', message: `${player.display_name} updated a score to ${fmtNum(rawScore)}`, created_at: new Date().toISOString() });
+          renderAll();
+        }
+        closeModal('modal-score');
+        showToast('Score updated!', 'success');
+        return;
+      }
+
+      // Check PB / Room Record BEFORE inserting
+      const prevPlayerPB = Math.max(0, ...state.scores.filter(s => s.player_id === playerId).map(s => Number(s.score)));
+      const prevRoomBest = Math.max(0, ...state.scores.map(s => Number(s.score)));
+      const isRoomRecord = rawScore > prevRoomBest;
+      const isPB = rawScore > prevPlayerPB;
+
+      const newObj = {
+        id: makeId(),
+        room_code: state.roomCode,
+        player_id: playerId,
+        player_name: player.display_name,
+        score: rawScore,
+        difficulty_stars: state.formState.stars,
+        difficulty_tier: state.formState.tier,
+        custom_multiplier: customMult,
+        mode_tag: modeTag,
+        proof_url: proofUrl,
+        notes,
+        played_at: playedAt
+      };
+
+      const msg = isRoomRecord
+        ? `${player.display_name} logged ${fmtNum(rawScore)} on ${state.formState.tier} — NEW ROOM RECORD!`
+        : isPB
+        ? `${player.display_name} logged ${fmtNum(rawScore)} on ${state.formState.tier} — NEW PB!`
+        : `${player.display_name} logged ${fmtNum(rawScore)} on ${state.formState.tier} (${modeTag})`;
+
+      if (state.mode === 'live') {
+        // Optimistic update
+        state.scores.unshift(newObj);
+        renderAll();
+        const { error } = await state.supabase.from('scores').insert({
+          room_code: state.roomCode,
+          player_id: playerId,
+          player_name: player.display_name,
+          score: rawScore,
+          difficulty_stars: state.formState.stars,
+          difficulty_tier: state.formState.tier,
+          custom_multiplier: customMult,
+          mode_tag: modeTag,
+          proof_url: proofUrl,
+          notes,
+          played_at: playedAt
+        });
+        if (error) { showToast(error.message, 'error'); await fetchLiveRoom(); return; }
+        await state.supabase.from('activity_log').insert({
+          room_code: state.roomCode, player_name: player.display_name, action_type: 'score_added', message: msg
+        });
+        await fetchLiveRoom();
+      } else {
+        state.scores.unshift(newObj);
+        state.activity.unshift({ id: makeId(), player_name: player.display_name, action_type: 'score_added', message: msg, created_at: new Date().toISOString() });
+        renderAll();
+      }
+
+      closeModal('modal-score');
+      if (isRoomRecord) celebrateRecord(`👑 NEW ROOM RECORD: ${fmtNum(rawScore)} by ${player.display_name}!`);
+      else if (isPB) celebrateRecord(`🎉 NEW PERSONAL BEST: ${fmtNum(rawScore)} by ${player.display_name}!`);
+      else showToast(`Logged ${fmtNum(rawScore)} for ${player.display_name}!`, 'success');
+    }
+
+    function openDeleteModal(scoreId) {
+      const s = state.scores.find(x => x.id === scoreId);
+      if (!s) return;
+      const owner = getPlayerById(s.player_id);
+      document.getElementById('delete-score-id').value = s.id;
+      document.getElementById('delete-desc').textContent = `Remove ${s.player_name}'s run of ${fmtNum(s.score)} (${s.difficulty_tier})? This cannot be undone.`;
+      document.getElementById('delete-pin-wrap').classList.toggle('hidden', !owner.has_pin);
+      document.getElementById('delete-pin-input').value = state.sessionPins[owner.id] || '';
+      openModal('modal-delete');
+    }
+
+    async function handleDeleteScore(e) {
+      e.preventDefault();
+      const id = document.getElementById('delete-score-id').value;
+      const pin = document.getElementById('delete-pin-input').value.trim();
+      const s = state.scores.find(x => x.id === id);
+      if (!s) return;
+      const owner = getPlayerById(s.player_id);
+
+      if (state.mode === 'live') {
+        const { error } = await state.supabase.rpc('delete_score_with_pin', { p_score_id: id, p_pin: pin });
+        if (error) { showToast(error.message, 'error'); return; }
+        await fetchLiveRoom();
+      } else {
+        if (owner.has_pin && owner.pin_hash) {
+          const h = await sha256Hex('demo:' + pin);
+          if (h !== owner.pin_hash) { showToast('Incorrect 4-digit PIN (Rafiq demo PIN is 1234).', 'error'); return; }
+        }
+        state.scores = state.scores.filter(x => x.id !== id);
+        state.activity.unshift({ id: makeId(), player_name: s.player_name, action_type: 'score_deleted', message: `${s.player_name} deleted a ${fmtNum(s.score)} run`, created_at: new Date().toISOString() });
+        renderAll();
+      }
+      closeModal('modal-delete');
+      showToast('Score deleted.', 'info');
+    }
+
+    // =========================================================================
+    // PROFILE / ONBOARDING
+    // =========================================================================
+    function renderProfilePickers() {
+      document.getElementById('avatar-picker').innerHTML = AVATARS.map(a => `
+        <button type="button" data-av="${a}" class="h-10 rounded-xl text-xl border transition ${state.selectedAvatar===a?'bg-cyan-500/20 border-cyan-500 scale-105':'border-slate-300 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-800'}">${a}</button>
+      `).join('');
+      document.getElementById('color-picker').innerHTML = COLORS.map(c => `
+        <button type="button" data-col="${c}" class="w-7 h-7 rounded-full border-2 transition ${state.selectedColor===c?'border-white scale-110 ring-2 ring-cyan-400':'border-transparent'}" style="background:${c}"></button>
+      `).join('');
+    }
+
+    async function handleSaveProfile(e) {
+      e.preventDefault();
+      const name = document.getElementById('prof-name').value.trim();
+      const pin = document.getElementById('prof-pin').value.trim();
+      if (!name) return;
+      if (pin && !/^[0-9]{4}$/.test(pin)) { showToast('PIN must be exactly 4 digits.', 'error'); return; }
+
+      if (state.mode === 'live') {
+        const { data, error } = await state.supabase.rpc('join_or_create_player', {
+          p_room_code: state.roomCode,
+          p_display_name: name,
+          p_avatar: state.selectedAvatar,
+          p_color: state.selectedColor,
+          p_pin: pin || null
+        });
+        if (error) { showToast(error.message, 'error'); return; }
+        state.currentUser = data;
+        if (pin) state.sessionPins[data.id] = pin;
+        lsSet('kirllion_session', { ...data, room_code: state.roomCode });
+        await fetchLiveRoom();
+      } else {
+        let p = state.players.find(x => x.display_name.toLowerCase() === name.toLowerCase());
+        if (p) {
+          if (p.has_pin && p.pin_hash) {
+            const h = await sha256Hex('demo:' + pin);
+            if (h !== p.pin_hash) { showToast('Wrong PIN for existing player.', 'error'); return; }
+          }
+        } else {
+          p = {
+            id: makeId(),
+            room_code: state.roomCode,
+            display_name: name,
+            avatar: state.selectedAvatar,
+            color: state.selectedColor,
+            has_pin: !!pin,
+            pin_hash: pin ? await sha256Hex('demo:' + pin) : null
+          };
+          state.players.push(p);
+          state.activity.unshift({ id: makeId(), player_name: p.display_name, action_type: 'player_joined', message: `${p.display_name} joined room ${state.roomCode}`, created_at: new Date().toISOString() });
+        }
+        if (pin) state.sessionPins[p.id] = pin;
+        state.currentUser = p;
+        renderAll();
+      }
+      closeModal('modal-profile');
+      showToast(`Signed in as ${name} (zero account!)`, 'success');
+    }
+
+    // =========================================================================
+    // EXPORTS & SHAREABLE SUMMARY
+    // =========================================================================
+    function downloadBlob(content, filename, mime) {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = filename; a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function exportCSV() {
+      const headers = ['id','player_name','score','weighted_score','difficulty_stars','difficulty_tier','custom_multiplier','mode_tag','notes','played_at'];
+      const rows = state.scores.map(s => [
+        s.id, s.player_name, s.score, calcWeighted(s, state.formula), s.difficulty_stars, s.difficulty_tier,
+        s.custom_multiplier, s.mode_tag, `"${String(s.notes||'').replace(/"/g,'""')}"`, s.played_at
+      ].join(','));
+      downloadBlob([headers.join(','), ...rows].join('\n'), `kirllion-${state.roomCode}.csv`, 'text/csv;charset=utf-8');
+      showToast('CSV backup downloaded!', 'success');
+    }
+
+    function exportJSON() {
+      const payload = { room: state.roomCode, exported_at: new Date().toISOString(), formula: state.formula, players: state.players.map(({pin_hash, ...rest}) => rest), scores: state.scores };
+      downloadBlob(JSON.stringify(payload, null, 2), `kirllion-${state.roomCode}.json`, 'application/json');
+      showToast('JSON backup downloaded!', 'success');
+    }
+
+    function openShareModal() {
+      const { rows } = computeLeaderboards();
+      const lines = [
+        `🐙 KIRLLION LEADERBOARD — Room ${state.roomCode}`,
+        `Period: ${state.timeframe.toUpperCase()} | Formula: ${FORMULA_LABELS[state.formula]}`,
+        `────────────────────────`,
+        ...rows.slice(0, 10).map((r, i) => {
+          const medal = i===0?'🥇':i===1?'🥈':i===2?'🥉':`${i+1}.`;
+          return `${medal} ${r.player.avatar} ${r.player.display_name} — ${fmtNum(r.rankMetric)} (Raw Best: ${fmtNum(r.bestRaw)} | ${r.runs} runs)`;
+        }),
+        `────────────────────────`,
+        `Join room: ${getInviteUrl()}`
+      ];
+      document.getElementById('share-text').value = lines.join('\n');
+      openModal('modal-share');
+    }
+
+    function getInviteUrl() {
+      const base = window.location.href.split('?')[0].split('#')[0];
+      return `${base}?room=${encodeURIComponent(state.roomCode)}`;
+    }
+
+    // =========================================================================
+    // EVENT LISTENERS
+    // =========================================================================
+    document.addEventListener('DOMContentLoaded', () => {
+      // Theme init
+      const savedTheme = lsGet('kirllion_theme', 'dark');
+      document.documentElement.classList.toggle('dark', savedTheme === 'dark');
+
+      document.getElementById('btn-theme').addEventListener('click', () => {
+        const isDark = document.documentElement.classList.toggle('dark');
+        lsSet('kirllion_theme', isDark ? 'dark' : 'light');
+        if (state.activeTab === 'analytics') renderCharts();
+      });
+
+      // Tabs
+      document.querySelectorAll('.nav-tab').forEach(btn => {
+        btn.addEventListener('click', () => { state.activeTab = btn.dataset.tab; renderAll(); });
+      });
+      document.querySelectorAll('[data-goto-tab]').forEach(btn => {
+        btn.addEventListener('click', () => { state.activeTab = btn.dataset.gotoTab; renderAll(); });
+      });
+
+      // Timeframes / Rank / Formula
+      document.querySelectorAll('.tf-btn').forEach(btn => {
+        btn.addEventListener('click', () => { state.timeframe = btn.dataset.tf; renderAll(); });
+      });
+      document.getElementById('week-start-select').addEventListener('change', e => { state.weekStart = Number(e.target.value); renderAll(); });
+      document.getElementById('rank-mode-select').addEventListener('change', e => { state.rankMode = e.target.value; renderAll(); });
+      document.getElementById('formula-select').addEventListener('change', e => { state.formula = e.target.value; renderAll(); });
+
+      // Modals open/close
+      document.querySelectorAll('[data-close]').forEach(btn => {
+        btn.addEventListener('click', e => {
+          if (e.target === btn || btn.tagName === 'BUTTON' || btn.closest('button')) {
+            closeModal(btn.dataset.close);
+          }
+        });
+      });
+
+      document.getElementById('btn-log-score').addEventListener('click', () => openLogModal(null));
+      document.getElementById('btn-profile').addEventListener('click', () => {
+        document.getElementById('prof-name').value = state.currentUser?.display_name || '';
+        document.getElementById('prof-pin').value = '';
+        state.selectedAvatar = state.currentUser?.avatar || AVATARS[0];
+        state.selectedColor = state.currentUser?.color || COLORS[0];
+        renderProfilePickers();
+        openModal('modal-profile');
+      });
+      document.getElementById('btn-room-modal').addEventListener('click', () => {
+        document.getElementById('input-room-code').value = state.roomCode;
+        document.getElementById('invite-link-input').value = getInviteUrl();
+        openModal('modal-room');
+      });
+      document.getElementById('btn-backend').addEventListener('click', () => {
+        document.getElementById('sb-url').value = savedCreds?.url || '';
+        document.getElementById('sb-key').value = savedCreds?.key || '';
+        openModal('modal-backend');
+      });
+      document.getElementById('btn-open-setup-banner').addEventListener('click', () => openModal('modal-backend'));
+      document.getElementById('btn-copy-invite').addEventListener('click', () => copyText(getInviteUrl(), 'Room invite link copied!'));
+      document.getElementById('btn-copy-invite-modal').addEventListener('click', () => copyText(getInviteUrl(), 'Room invite link copied!'));
+      document.getElementById('btn-share-summary').addEventListener('click', openShareModal);
+      document.getElementById('btn-copy-summary').addEventListener('click', () => copyText(document.getElementById('share-text').value, 'Summary copied for group chat!'));
+      document.getElementById('btn-export-csv').addEventListener('click', exportCSV);
+      document.getElementById('btn-export-json').addEventListener('click', exportJSON);
+      document.getElementById('btn-copy-sql').addEventListener('click', () => copyText(document.getElementById('sql-preview').textContent, 'SQL snippet copied! Open supabase/schema.sql from the zip for full file.'));
+      document.getElementById('btn-copy-env').addEventListener('click', () => copyText(document.getElementById('env-preview').textContent, '.env template copied!'));
+
+      // Room switch
+      document.getElementById('btn-switch-room').addEventListener('click', async () => {
+        const next = document.getElementById('input-room-code').value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0,12);
+        if (next.length < 4) { showToast('Room code must be 4–12 alphanumeric characters.', 'error'); return; }
+        state.roomCode = next;
+        document.getElementById('invite-link-input').value = getInviteUrl();
+        updateSyncUI();
+        closeModal('modal-room');
+        if (state.mode === 'live') { await fetchLiveRoom(); subscribeRealtime(); }
+        else { loadDemoData(); }
+        showToast(`Switched to room ${next}`, 'success');
+      });
+
+      // Avatar/Color delegates
+      document.getElementById('avatar-picker').addEventListener('click', e => {
+        const b = e.target.closest('[data-av]'); if (!b) return;
+        state.selectedAvatar = b.dataset.av; renderProfilePickers();
+      });
+      document.getElementById('color-picker').addEventListener('click', e => {
+        const b = e.target.closest('[data-col]'); if (!b) return;
+        state.selectedColor = b.dataset.col; renderProfilePickers();
+      });
+
+      // Score form inputs
+      document.getElementById('input-score').addEventListener('input', e => {
+        const raw = parseNumericInput(e.target.value);
+        e.target.value = raw ? fmtNum(raw) : '';
+        updateWeightedPreview();
+      });
+      document.getElementById('input-custom-mult').addEventListener('input', updateWeightedPreview);
+      document.querySelectorAll('.tier-btn').forEach(btn => {
+        btn.addEventListener('click', () => { state.formState.tier = btn.dataset.tier; renderTierPicker(); });
+      });
+
+      // Proof file preview
+      document.getElementById('input-proof').addEventListener('change', e => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        state.formState.proofFile = file;
+        const reader = new FileReader();
+        reader.onload = ev => {
+          state.formState.proofDataUrl = ev.target.result;
+          const img = document.getElementById('proof-preview');
+          img.src = ev.target.result;
+          img.classList.remove('hidden');
+          document.getElementById('btn-clear-proof').classList.remove('hidden');
+        };
+        reader.readAsDataURL(file);
+      });
+      document.getElementById('btn-clear-proof').addEventListener('click', () => {
+        state.formState.proofFile = null;
+        state.formState.proofDataUrl = null;
+        document.getElementById('input-proof').value = '';
+        document.getElementById('proof-preview').classList.add('hidden');
+        document.getElementById('btn-clear-proof').classList.add('hidden');
+      });
+
+      // Forms submit
+      document.getElementById('form-score').addEventListener('submit', handleSaveScore);
+      document.getElementById('form-delete').addEventListener('submit', handleDeleteScore);
+      document.getElementById('form-profile').addEventListener('submit', handleSaveProfile);
+
+      // Connect Supabase
+      document.getElementById('form-supabase').addEventListener('submit', async e => {
+        e.preventDefault();
+        const url = document.getElementById('sb-url').value.trim();
+        const key = document.getElementById('sb-key').value.trim();
+        if (!url || !key) { showToast('Enter both Project URL and anon key.', 'error'); return; }
+        lsSet('kirllion_sb_creds', { url, key });
+        window.KIRLLION_CONFIG.SUPABASE_URL = url;
+        window.KIRLLION_CONFIG.SUPABASE_ANON_KEY = key;
+        closeModal('modal-backend');
+        await initBackend();
+      });
+      document.getElementById('btn-disconnect-sb').addEventListener('click', () => {
+        lsSet('kirllion_sb_creds', null);
+        window.KIRLLION_CONFIG.SUPABASE_URL = '';
+        window.KIRLLION_CONFIG.SUPABASE_ANON_KEY = '';
+        state.supabase = null; state.mode = 'demo';
+        updateSyncUI(); loadDemoData();
+        closeModal('modal-backend');
+        showToast('Switched back to Demo Mode.', 'info');
+      });
+
+      // Feed filters
+      document.getElementById('feed-search').addEventListener('input', e => { state.filters.search = e.target.value; renderFeed(); });
+      document.getElementById('filter-player').addEventListener('change', e => { state.filters.player = e.target.value; renderFeed(); });
+      document.getElementById('filter-tier').addEventListener('change', e => { state.filters.tier = e.target.value; renderFeed(); });
+      document.getElementById('feed-sort').addEventListener('change', e => { state.filters.sort = e.target.value; renderFeed(); });
+      document.getElementById('filter-from').addEventListener('change', e => { state.filters.from = e.target.value; renderFeed(); });
+      document.getElementById('filter-to').addEventListener('change', e => { state.filters.to = e.target.value; renderFeed(); });
+      document.getElementById('btn-clear-filters').addEventListener('click', () => {
+        state.filters = { search: '', player: '', tier: '', from: '', to: '', sort: 'newest' };
+        ['feed-search','filter-player','filter-tier','filter-from','filter-to'].forEach(id => document.getElementById(id).value = '');
+        document.getElementById('feed-sort').value = 'newest';
+        renderFeed();
+      });
+
+      // Feed row action delegation (Edit / Delete / Proof lightbox)
+      document.getElementById('score-feed-list').addEventListener('click', e => {
+        const editBtn = e.target.closest('[data-edit-id]');
+        if (editBtn) {
+          const obj = state.scores.find(s => s.id === editBtn.dataset.editId);
+          if (obj) openLogModal(obj);
+          return;
+        }
+        const delBtn = e.target.closest('[data-delete-id]');
+        if (delBtn) { openDeleteModal(delBtn.dataset.deleteId); return; }
+        const proofBtn = e.target.closest('[data-proof-url]');
+        if (proofBtn) {
+          document.getElementById('lightbox-img').src = proofBtn.dataset.proofUrl;
+          openModal('modal-proof');
+        }
+      });
+
+      // H2H selects
+      document.getElementById('h2h-a').addEventListener('change', renderH2H);
+      document.getElementById('h2h-b').addEventListener('change', renderH2H);
+
+      // Keyboard shortcut: Escape closes modals
+      document.addEventListener('keydown', e => {
+        if (e.key === 'Escape') {
+          ['modal-score','modal-profile','modal-room','modal-delete','modal-share','modal-proof','modal-backend'].forEach(closeModal);
+        }
+      });
+
+      // Boot!
+      initBackend();
+    });
+  </script>
+</body>
+</html>

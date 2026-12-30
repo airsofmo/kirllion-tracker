@@ -1,0 +1,11 @@
+{
+  "name": "kirllion-score-tracker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Zero-account, real-time shared Kirllion score tracker powered by Supabase Realtime",
+  "scripts": {
+    "dev": "npx --yes serve -l 3000 .",
+    "start": "npx --yes serve -l 3000 .",
+    "preview": "npx --yes serve -l 4173 ."
+  }
+}
